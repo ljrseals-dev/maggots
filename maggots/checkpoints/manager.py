@@ -29,6 +29,7 @@ class CheckpointManager:
    raise ValueError("invalid checkpoint_id")
   target=(self.root/f"{checkpoint_id}.pt").resolve()
   if target.parent!=self.root: raise ValueError("checkpoint path escapes root")
+  if target.exists(): raise FileExistsError(f"checkpoint already exists: {checkpoint_id}")
   fd,tmp=tempfile.mkstemp(prefix=".checkpoint-",suffix=".tmp",dir=self.root); os.close(fd); temp=Path(tmp)
   try:
    torch.save({k:v.detach().cpu() for k,v in model.state_dict().items()},temp)
