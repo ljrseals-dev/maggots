@@ -66,7 +66,9 @@ class Orchestrator:
         if isinstance(value, torch.Tensor):
             return value.to(device)
         if isinstance(value, tuple):
-            return tuple(cls._move_input(item, device) for item in value)
+            items = [cls._move_input(item, device) for item in value]
+            # namedtuples take positional fields, not a single iterable
+            return type(value)(*items) if hasattr(value, "_fields") else tuple(items)
         if isinstance(value, list):
             return [cls._move_input(item, device) for item in value]
         if isinstance(value, dict):

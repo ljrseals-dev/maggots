@@ -2,6 +2,7 @@
 from __future__ import annotations
 import argparse
 import json
+from dataclasses import asdict
 from pathlib import Path
 from .resources import runtime_report
 from .jobs import JobManager
@@ -17,10 +18,7 @@ def _jobs(args):
         print(json.dumps({"job_id":job.job_id,"type":job.job_type,"state":job.state,
                           "config":job.config,"priority":job.priority,"error":job.error},indent=2))
     elif args.jobs_command=="cancel":
-        job=manager.get(args.job_id)
-        if job.state not in {"CREATED","QUEUED","PAUSED"}:
-            raise SystemExit("job cannot be safely cancelled from its current state")
-        manager.transition(args.job_id,"CANCELLED")
+        manager.cancel(args.job_id)
         print(f"cancelled {args.job_id}")
 
 def main() -> None:
@@ -44,14 +42,12 @@ def main() -> None:
     elif args.command=="devices":
         print(json.dumps(runtime_report()["cuda_devices"],indent=2))
     elif args.command=="jobs":
-        _jobs(args)
+        try:
+            _jobs(args)
+        except (KeyError, RuntimeError) as exc:
+            raise SystemExit(f"error: {exc.args[0]}") from exc
     elif args.command=="distributed":
-        print(json.dumps(DistributedManager().status().__dict__ if hasattr(DistributedManager().status(),"__dict__") else {
-            "available":DistributedManager().status().available,
-            "initialized":DistributedManager().status().initialized,
-            "rank":DistributedManager().status().rank,
-            "world_size":DistributedManager().status().world_size,
-            "backend":DistributedManager().status().backend},indent=2))
+        print(json.dumps(asdict(DistributedManager().status()),indent=2))
 
 if __name__=="__main__":
     main()

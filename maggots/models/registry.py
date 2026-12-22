@@ -18,5 +18,6 @@ class LifecycleRegistry:
    item=self.get(model_id)
    if item.state.value not in {"REGISTERED","UNLOADED","FAILED"}: raise RuntimeError("unload model before unregistering")
    item.unload(); del self._items[model_id]
- def list(self): return tuple(self._items[k].metadata for k in sorted(self._items))
+ def list(self):
+  with self._lock: return tuple(self._items[k].metadata for k in sorted(self._items))
  def __contains__(self,model_id): return model_id in self._items

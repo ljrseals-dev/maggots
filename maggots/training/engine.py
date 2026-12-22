@@ -24,18 +24,23 @@ def train(model:nn.Module,loader:DataLoader,loss_fn,config:TrainingConfig):
  if torch.cuda.is_available(): torch.cuda.manual_seed_all(config.seed)
  model.to(target); optimizer=torch.optim.AdamW(model.parameters(),lr=config.learning_rate)
  started=datetime.now(timezone.utc).isoformat(); begin=perf_counter(); losses=[]; completed=0; model.train()
+ def step():
+  if config.gradient_clip_norm is not None: torch.nn.utils.clip_grad_norm_(model.parameters(),config.gradient_clip_norm)
+  optimizer.step(); optimizer.zero_grad(set_to_none=True)
  for _ in range(config.epochs):
   optimizer.zero_grad(set_to_none=True); batch_count=0
   for batch_count,batch in enumerate(loader,start=1):
    if not isinstance(batch,(tuple,list)) or len(batch)!=2: raise TypeError("batches must be (inputs, targets)")
    inputs,targets=batch; prediction=model(inputs.to(target)); loss=loss_fn(prediction,targets.to(target))
    (loss/config.gradient_accumulation_steps).backward(); losses.append(float(loss.detach().cpu()))
-   if batch_count%config.gradient_accumulation_steps==0:
-    if config.gradient_clip_norm is not None: torch.nn.utils.clip_grad_norm_(model.parameters(),config.gradient_clip_norm)
-    optimizer.step(); optimizer.zero_grad(set_to_none=True)
-  if batch_count and batch_count%config.gradient_accumulation_steps:
-   if config.gradient_clip_norm is not None: torch.nn.utils.clip_grad_norm_(model.parameters(),config.gradient_clip_norm)
-   optimizer.step(); optimizer.zero_grad(set_to_none=True)
+   if batch_count%config.gradient_accumulation_steps==0: step()
+  if not batch_count: raise ValueError("training loader produced no batches")
+  remainder=batch_count%config.gradient_accumulation_steps
+  if remainder:
+   # A short final group was divided by the full step count; restore its true average.
+   for p in model.parameters():
+    if p.grad is not None: p.grad.mul_(config.gradient_accumulation_steps/remainder)
+   step()
   completed+=1
  model.eval()
- return TrainingResult(started,perf_counter()-begin,completed,sum(losses)/len(losses) if losses else 0.0,str(target),config.seed,torch.__version__)
+ return TrainingResult(started,perf_counter()-begin,completed,sum(losses)/len(losses),str(target),config.seed,torch.__version__)

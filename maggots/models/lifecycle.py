@@ -61,6 +61,8 @@ class ModelLifecycle:
   with self._lock:
    if self.state==ModelState.UNLOADED: return
    if self.state==ModelState.RUNNING: raise RuntimeError("cannot unload a running model")
+   if self.state==ModelState.REGISTERED:
+    self._transition(ModelState.UNLOADED); return
    self._transition(ModelState.UNLOADING); self.instance=None; self.metadata.device=None
    if torch.cuda.is_available(): torch.cuda.empty_cache()
    self._transition(ModelState.UNLOADED)

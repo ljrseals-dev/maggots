@@ -22,16 +22,17 @@ class ResourceManager:
     p=torch.cuda.get_device_properties(i); free=total=None
     try: free,total=torch.cuda.mem_get_info(i)
     except (RuntimeError,AttributeError): pass
-    devices.append({"device":f"cuda:{i}","name":p.name,"total_memory_bytes":p.total_memory,
+    devices.append({"index":i,"device":f"cuda:{i}","compute_capability":f"{p.major}.{p.minor}","name":p.name,"total_memory_bytes":p.total_memory,
                     "free_memory_bytes":free,"utilization_percent":None})
   try:
    import psutil
    ram={"total_bytes":psutil.virtual_memory().total,"available_bytes":psutil.virtual_memory().available}
   except ImportError: ram={"total_bytes":None,"available_bytes":None}
+  with self._lock: held=list(self._reservations.values())
   return {"python":platform.python_version(),"torch":torch.__version__,"cpu_count":os.cpu_count(),
           "ram":ram,"cuda_available":torch.cuda.is_available(),"devices":devices,
           "reservations":[{"reservation_id":r.reservation_id,"device":r.device,
-            "memory_bytes":r.memory_bytes,"cpu_threads":r.cpu_threads} for r in self._reservations.values()]}
+            "memory_bytes":r.memory_bytes,"cpu_threads":r.cpu_threads} for r in held]}
  def reserve(self,request:ResourceRequest):
   with self._lock:
    req=request.device
@@ -50,7 +51,7 @@ class ResourceManager:
       used=sum(x.memory_bytes for x in self._reservations.values() if x.device==f"cuda:{i}")
       if free is None or free-used>=request.memory_bytes: candidates.append((-(free or 0)+used,i))
     device=f"cuda:{min(candidates)[1]}" if candidates else "cpu"
-    if device=="cpu" and not request.allow_cpu_fallback and torch.cuda.is_available():
+    if device=="cpu" and not request.allow_cpu_fallback:
      raise RuntimeError("no CUDA device satisfies reservation")
    else: raise ValueError("device must be auto, cpu, or cuda:N")
    if device.startswith("cuda:"):
