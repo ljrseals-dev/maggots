@@ -34,7 +34,7 @@ class CheckpointManager:
   try:
    torch.save({k:v.detach().cpu() for k,v in model.state_dict().items()},temp)
    with temp.open("rb") as f: os.fsync(f.fileno())
-   digest=self._hash(temp); os.replace(temp,target)
+   digest=self._hash(temp); os.link(temp,target); temp.unlink()
    from datetime import datetime,timezone
    rec=CheckpointRecord(checkpoint_id,str(target),digest,model_id,model_version,datetime.now(timezone.utc).isoformat())
    index=self._index(); index[checkpoint_id]=asdict(rec)
