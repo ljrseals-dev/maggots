@@ -1,27 +1,30 @@
-# Architecture: initial orchestration core
+# Maggots architecture
 
 ## Responsibility boundary
 
-Maggots coordinates already-created PyTorch modules. PyTorch remains responsible for tensor operations, autograd, device kernels, compilation, and distributed primitives. Maggots does not duplicate those facilities.
+Maggots coordinates trusted PyTorch modules, resource reservations, training helpers, checkpoint artifacts, job metadata, and orchestration evidence. PyTorch remains responsible for tensor computation, autograd, optimizer primitives, and distributed collectives.
 
-## Execution path
+## Current execution layers
 
-1. Caller creates or obtains a trusted `torch.nn.Module`.
-2. Caller explicitly registers the module under a stable name.
-3. Caller defines an ordered `Pipeline` referencing registered names.
-4. `Orchestrator` moves the module and tensor inputs to the selected device, switches the module to evaluation mode, and executes under `torch.inference_mode()`.
-5. A `RunResult` records run ID, UTC start time, device, output, and per-step elapsed time.
+- **Control plane:** CLI and Python APIs.
+- **Model management:** lifecycle-aware factory registry, explicit state transitions, metadata.
+- **Resources:** read-only CPU/CUDA discovery and advisory reservation accounting.
+- **Inference:** original sequential pipeline and orchestrator.
+- **Training:** explicit single-process loop built on torch.nn, DataLoader, and torch.optim.
+- **Artifacts:** tensor-only state-dict checkpoints with SHA-256 verification and restricted loading.
+- **Jobs:** SQLite metadata state machine; restart recovery marks in-flight jobs failed rather than replaying them.
+- **Distributed:** process-group initialization/status/cleanup adapter over torch.distributed.
+- **Agents:** structured in-process work orders with permission checks.
+- **Evidence:** atomic JSON manifests.
 
-## Safety and lifecycle constraints
+## Safety boundaries
 
-- No automatic model downloads or remote code imports.
-- No loading of pickle-based model artifacts.
-- No shell execution from model metadata.
-- Device selection is explicit; CUDA requests fail closed if CUDA is unavailable.
-- This milestone is inference-only. It does not change optimizer state or perform training.
-- Models are moved to the selected device at execution time. Shared-model concurrency and model residency policies are not yet implemented; do not run concurrent jobs against the same model instance.
-- Timings are local wall-clock measurements. CUDA timing synchronizes after each step; performance claims require dedicated benchmark methodology and recorded hardware/software details.
+No implicit model downloads, remote imports, config-triggered shell commands, or arbitrary object deserialization. A model factory must be supplied by trusted application code. Agent handlers are trusted in-process Python and are not sandboxed. GPU reservations are advisory and never guarantee physical free memory. Active models are not silently migrated.
 
-## Next architecture gates
+## Known gaps
 
-Before adding concurrent scheduling, define ownership and locking for model instances, memory budgets, cancellation semantics, and cleanup behavior. Before distributed execution, add rank topology validation, failure handling, and multi-process integration tests. Never report a distributed or accelerator path as supported solely because its import succeeds.
+The current stage does not yet provide DDP/FSDP2 wrappers, DeviceMesh/DTensor, TorchElastic orchestration, durable worker execution, dynamic batching, queue backpressure, cancellation races, optimizer-state resume, AMP, schedulers, validation orchestration, retention policies, GPU utilization telemetry, or a full benchmark suite. Multi-process and GPU support must remain unclaimed until their integration tests pass.
+
+## Integration sequence
+
+Establish model lifecycle and resource ownership first; add durable job execution and cancellation semantics next; then implement distributed wrappers and multi-process tests. Hardware-specific acceptance must name the actual device/runtime and attach executed evidence.
