@@ -54,7 +54,7 @@ class Orchestrator:
                 model.eval()
                 current = self._move_input(current, self.device)
                 start = perf_counter()
-                current = model(current)
+                current = self._invoke(model, current)
                 if self.device.type == "cuda":
                     torch.cuda.synchronize(self.device)
                 timings.append(StepTiming(step.name, step.model, perf_counter() - start))
@@ -72,3 +72,11 @@ class Orchestrator:
         if isinstance(value, dict):
             return {key: cls._move_input(item, device) for key, item in value.items()}
         return value
+
+    @staticmethod
+    def _invoke(model: nn.Module, value: object) -> object:
+        if isinstance(value, tuple):
+            return model(*value)
+        if isinstance(value, dict):
+            return model(**value)
+        return model(value)
